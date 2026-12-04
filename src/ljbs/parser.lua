@@ -51,6 +51,7 @@ function M.handleOption(optiont)
     local res = table_new(4096, 1)
     local filters = optiont.filters
     local num_filters = filters and #filters or 0
+    local blacklist_file = optiont.blacklist_file
     local index = 1
 
     for i = 1, #optiont.root do
@@ -59,19 +60,46 @@ function M.handleOption(optiont)
             local item = list[j]
             local keep = true
 
-            for k = 1, num_filters do
-                local filter = filters[k]
-                if type(filter) == "string" then
-                    if not item:find(filter) then
-                        keep = false
-                        break
+            if blacklist_file[item] then
+                keep = false
+            end
+
+            if keep and num_filters > 0 then
+                local has_whitelist = false
+                local matched_whitelist = false
+                for k = 1, num_filters do
+                    local filter = filters[k]
+                    if type(filter) == "string" then
+                        local is_blacklist = filter:sub(1, 1) == "!"
+                        local pattern = is_blacklist and filter:sub(2) or filter
+
+                        if pattern ~= "" then
+                            local found = item:find(pattern, 1) ~= nil
+                            if is_blacklist then
+                                if found then
+                                    keep = false
+                                    break
+                                end
+                            else
+                                has_whitelist = true
+                                if found then
+                                    matched_whitelist = true
+                                end
+                            end
+                        end
+                    elseif type(filter) == "function" then
+                        local filter_res = filter(item)
+                        if filter_res == nil then
+                        elseif not filter_res then
+                            keep = false
+                            break
+                        else
+                            item = filter_res
+                        end
                     end
-                elseif type(filter) == "function" then
-                    item = filter(item)
-                    if not item then
-                        keep = false
-                        break
-                    end
+                end
+                if keep and has_whitelist and not matched_whitelist then
+                    keep = false
                 end
             end
 

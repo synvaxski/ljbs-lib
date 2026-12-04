@@ -4,6 +4,7 @@ local fs = require "ljbs.fs"
 ---@class ljbs_optiont
 ---@field root string[]
 ---@field filters (string | function)[]
+---@field blacklist_file table<string, boolean>
 local M = {}
 M.__index = M
 
@@ -12,6 +13,7 @@ function M.new()
     local obj = {
         root = {},
         filters = {},
+        blacklist_file = {},
     }
     return setmetatable(obj, M)
 end
@@ -22,9 +24,14 @@ function M:addRoot(path)
     root[#root+1] = path
 end
 
----@type fun(self: ljbs_optiont, filter: string | function)
-function M:addFilter(filter)
+---@type fun(self: ljbs_optiont, filter: string | function, is_static_file: boolean?)
+function M:addFilter(filter, is_static_file)
     local filters = self.filters
+    if is_static_file then
+        assert(type(filter) == "string")
+        self.blacklist_file[filter] = true
+        return
+    end
     filters[#filters+1] = filter
 end
 
@@ -43,16 +50,12 @@ function M:setMainFile(mainfile)
     file:close()
     
     local pattern = [[
-    # 1 "%s"
-    %s
+# 1 "%s"
+%s
     ]]
 
     self:setMain(pattern:format(mainfile, main_content))
-    self:addFilter(function (path)
-        if path ~= mainfile then
-            return path
-        end
-    end)
+    self:addFilter(mainfile, true)
 end
 
 ---@type fun(self: ljbs_optiont, path: string)
