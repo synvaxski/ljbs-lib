@@ -81,7 +81,11 @@ The module name is the file path **without its first directory and the `.lua` ex
 | `src/app/util.lua` | `app.util` |
 | `src/app/init.lua` | `app.init` (not `app`) |
 
-Use a named folder such as `src/` as the root. A root of `.` produces unexpected module names.
+`init.lua` gets no special handling, just like a relative path in the default `package.path` on POSIX systems, where `./?/init.lua` is not searched.
+
+> **Warning:** do **not** use `../` in a root path. It produces wrong module names.
+
+Write roots as plain relative paths such as `src/`. With `./src/`, the module above becomes `src.app.util` instead of `app.util`.
 
 ## API
 
