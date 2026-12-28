@@ -58,13 +58,16 @@ function M.new()
 end
 
 ---@param path string
+---@return integer
 function M:addRoot(path)
     local root = self.root
     root[#root+1] = path
+    return #root
 end
 
 ---@param filter string | function
 ---@param is_static_file boolean?
+---@return integer
 function M:addFilter(filter, is_static_file)
     local filters = self.filters
     if is_static_file then
@@ -73,6 +76,7 @@ function M:addFilter(filter, is_static_file)
         return
     end
     filters[#filters+1] = filter
+    return #filter
 end
 
 ---@param main string
@@ -172,11 +176,13 @@ end
 
 ---@param filter string
 ---@param fn function
+---@return integer
 function M:addLoader(filter, fn)
     self.loaders[#self.loaders + 1] = {
         filter = filter,
         fn = fn,
     }
+    return #self.loaders
 end
 
 return M
