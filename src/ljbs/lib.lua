@@ -103,5 +103,28 @@ function M:buildBC(filename)
     file:write(bcstring)
     file:close()
 end
+local commander = require "ljbs.cmd"
+
+--- Run a single command.
+---@param cmd string
+---@param kind? ExecKind defaults to "string"
+---@param silent? boolean do not echo the output
+---@return string | string[] content
+---@return integer code
+function M:exec(cmd, kind, silent)
+    return commander.exec(cmd, kind, silent)
+end
+
+--- Run several commands in order, each in its own shell.
+---@param cmds string | string[] a string is treated as one command per line
+---@param kind? ExecKind defaults to "string"
+---@param stop_on_err? boolean stop at the first non-zero exit code
+---@param silent? boolean do not echo the output
+---@return ExecResult[]? results nil if stopped because of an error
+---@return ExecResult? failed
+---@return integer? failed_index
+function M:execs(cmds, kind, stop_on_err, silent)
+    return commander.execs(cmds, kind, stop_on_err, silent)
+end
 
 return M
