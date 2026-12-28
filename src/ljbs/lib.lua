@@ -42,6 +42,7 @@ end
 local function getFilemod(filepath)
     assert(filepath:sub(-#".lua") == ".lua", "filepath when parser must normalize")
     local res = filepath:sub(1, -#".lua" - 1):gsub("/", "."):gsub("^.-%.", "", 1)
+    if res:sub(1, 1) == "." then res = res:sub(2) end
     return res
 end
 
