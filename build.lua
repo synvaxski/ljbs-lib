@@ -1,6 +1,6 @@
 local build
 if arg[1] == "fromout" then
-    build = require "out.ljbs"
+    build = require "ljbs"
 else
     package.path = "./src/?.lua;" .. package.path
     build = require "src.ljbs.lib"
