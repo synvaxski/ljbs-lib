@@ -1,14 +1,8 @@
-local build
-if arg[1] == "fromout" then
-    build = require "ljbs"
-else
-    package.path = "./src/?.lua;" .. package.path
-    build = require "src.ljbs.lib"
-end
-local b = build.new()
 
-b:addRoot("src/")
-b:setMain[=[
+---@param b ljbs_optiont
+local function common_build(b)
+    b:addRoot("src/")
+    b:setMain[=[
 # 1 "ljbs.lua"
 return require "ljbs.lib"
 --[[
@@ -34,6 +28,23 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ]]
-]=]
+    ]=]
+end
 
-local _ = arg[2] == "binary" ? (b:buildBC("ljbs.lua")) : b:build("ljbs.lua")
+package.path = "./src/?.lua;" .. package.path
+---@type ljbs_optiont
+local build = require "ljbs"
+
+local b = build.new()
+
+b:addTask("build", b -> do
+    common_build(b)
+    b:build("ljbs.lua")
+end)
+b:addTask("buildbc", b -> do
+    common_build(b)
+    b:buildBC("ljbs.ljbc")
+end)
+
+local status, err = b:runTask(... or "build")
+if status == false then error(err) end

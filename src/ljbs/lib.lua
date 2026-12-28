@@ -1,5 +1,11 @@
+---@diagnostic disable: unnecessary-if
 local parser = require "ljbs.parser"
 local fs = require "ljbs.fs"
+---@enum ljbs_TaskStatus
+local TaskStatus = {
+    VISITING = 1,
+    DONE = 2,
+}
 
 ---@class ljbs_optiont
 ---@field root string[]
@@ -9,6 +15,9 @@ local fs = require "ljbs.fs"
 ---@field outfolder string?
 ---@field loaders {filter: string, fn: (fun(path: string): boolean, string?)}[]
 ---@field cachefolder string?
+---@field tasks (table<string, {deps: (string[])?, fn: (fun(b: ljbs_optiont): boolean?, string?)}>)
+---@field task_status table<string, ljbs_TaskStatus>
+---@field task_call_stack string[]
 local M = {}
 M.__index = M
 
@@ -42,7 +51,10 @@ function M.new()
         root = {},
         filters = {},
         blacklist_file = {},
-        loaders = {}
+        loaders = {},
+        tasks = {},
+        task_status = {},
+        task_call_stack = {},
     }
     obj = setmetatable(obj, M)
     obj:addLoader("%.lua$", function(path)
@@ -68,7 +80,7 @@ end
 
 ---@param filter string | function
 ---@param is_static_file boolean?
----@return integer
+---@return integer?
 function M:addFilter(filter, is_static_file)
     local filters = self.filters
     if is_static_file then
@@ -254,6 +266,54 @@ function M:cacheFile(path, content, key)
     file:write(content)
     file:close()
     return true
+end
+
+---@param name string
+---@param option string[]?
+---@param fn (fun(b: ljbs_optiont): boolean?, string?)
+---@return {deps: (string[])?, fn: (fun(b: ljbs_optiont): boolean?, string?)}?, string?
+---@overload fun(name: string, fn: (fun(b: ljbs_optiont): boolean?, string?)): {deps: (string[])?, fn: (fun(b: ljbs_optiont): boolean?, string?)}?, string?
+function M:addTask(name, option, fn)
+    if self.tasks[name] then return nil, "Already have this task" end
+    if type(option) == "function" then
+        fn = option
+        option = nil
+    end
+    assert(type(name) == "string", "Task's name must be string")
+    assert(type(fn) == "function", "fn must be function")
+    assert(type(option) == "table" or option == nil, "option must be table(array of string name)")
+    self.tasks[name] = {
+        deps = option,
+        fn = fn,
+    }
+    return self.tasks[name]
+end
+
+---@param name string?
+---@return boolean?, string?
+function M:runTask(name)
+    name = name
+    if self.task_status[name] == TaskStatus.DONE then return end
+
+    ---@type {deps: (string[])?, fn: (fun(b: ljbs_optiont): boolean?, string?)}
+    local runner = self.tasks[name]
+    if not runner then error(("Can't run task: unknown task: '%s'"):format(name), 2) end
+
+    self.task_call_stack[#self.task_call_stack + 1] = name
+    self.task_status[name] = TaskStatus.VISITING
+    for i = 1, (runner.deps and #runner.deps or 0) do
+        local task_deps = runner.deps[i]
+        if self.task_status[task_deps] == TaskStatus.DONE then
+            continue
+        elseif self.task_status[task_deps] == TaskStatus.VISITING then
+            error("Circular dependency: " .. table.concat(self.task_call_stack, " -> ") .. " -> " .. task_deps)
+        end
+        local status, err = self:runTask(task_deps)
+        if status == false then return status, err end
+    end
+    self.task_status[name] = TaskStatus.DONE
+    self.task_call_stack[#self.task_call_stack] = nil
+    return runner.fn(self)
 end
 
 return M
