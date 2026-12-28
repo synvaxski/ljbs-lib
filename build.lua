@@ -44,6 +44,10 @@ if build.isRunStandalone(...) then
         common_build(b)
         b:buildBC("ljbs.ljbc")
     end)
+    b:addTask("test", {"build"},b -> do
+        local _, code = b:exec("luajit test/run.lua")
+        if code ~= 0 then return false, "tests failed" end
+    end)
 
     local status, err = b:runTask(... or "build")
     if status == false then error(err) end

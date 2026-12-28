@@ -1,0 +1,43 @@
+local H = require "helper"
+local ljbs = require "ljbs.lib"
+
+H.test("dependencies run first and only once", function()
+    local b, log = ljbs.new(), {}
+    local function step(name) return function() log[#log + 1] = name end end
+    b:addTask("a", step("a"))
+    b:addTask("b", { "a" }, step("b"))
+    b:addTask("c", { "a", "b" }, step("c"))
+    b:runTask("c")
+    H.eq(table.concat(log, ","), "a,b,c")
+end)
+
+H.test("a failing dependency stops the dependent task", function()
+    local b, ran = ljbs.new(), false
+    b:addTask("a", function() return false, "boom" end)
+    b:addTask("b", { "a" }, function() ran = true end)
+    local ok, err = b:runTask("b")
+    H.eq(ok, false)
+    H.eq(err, "boom")
+    H.eq(ran, false)
+end)
+
+H.test("duplicate task names are rejected", function()
+    local b = ljbs.new()
+    b:addTask("a", function() end)
+    local task, err = b:addTask("a", function() end)
+    H.eq(task, nil)
+    assert(err)
+end)
+
+H.test("unknown tasks raise an error", function()
+    H.eq(pcall(function() ljbs.new():runTask("missing") end), false)
+end)
+
+H.test("circular dependencies raise an error", function()
+    local b = ljbs.new()
+    b:addTask("a", { "b" }, function() end)
+    b:addTask("b", { "a" }, function() end)
+    local ok, err = pcall(function() b:runTask("a") end)
+    H.eq(ok, false)
+    assert(tostring(err):find("Circular dependency"), err)
+end)
