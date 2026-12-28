@@ -1,0 +1,40 @@
+name: test
+on: [push, pull_request]
+
+jobs:
+  tests:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Clone repo
+        uses: actions/checkout@v7
+      
+      - name: Setup MSVC (Windows)
+        uses: step-security/msvc-dev-cmd@v1
+
+      - name: Setup luajit
+        uses: leafo/gh-actions-lua@v13
+        with:
+          luaVersion: "luajit-2.1"
+      - run: luajit -v
+
+      - name: Try build
+        run: |
+          MSYS_NO_PATHCONV=1 LUA_PATH="src/?.lua;;" luajit -e 'package.loaded.ljbs = require "ljbs.lib"' build.lua
+          luajit build.lua
+
+      - name: Run tests
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            WIN_LUA_DIR=$(dirname "$(cygpath -w "$(which luajit)")")
+            MSYS_NO_PATHCONV=1 cmd.exe //c "set \"PATH=$WIN_LUA_DIR;%PATH%\" && luajit build.lua test"
+          else
+            luajit build.lua test
+          fi
