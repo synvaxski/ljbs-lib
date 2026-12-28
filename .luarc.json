@@ -1,6 +1,0 @@
-{
-  "workspace.ignoreDir": [
-    "out/"
-  ],
-  "diagnostics.ignoredFiles": "Disable"
-}

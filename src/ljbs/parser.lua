@@ -12,20 +12,25 @@ package.preload["%s"] = function(...)
 end
 ]]
 
----@type fun(filemod: string, filepath: string, content: string): string
+---@param filemod string
+---@param filepath string
+---@param content string
+---@return string
 local function createFromPattern(filemod, filepath, content)
     content = content:gsub("^#!", "--#!")
     return pattent:format(filemod, filepath, content)
 end
 
----@type fun(filepath: string): string
+---@param filepath string
+---@return string
 local function getFilemod(filepath)
     assert(filepath:sub(-#".lua") == ".lua", "filepath when parser must normalize")
     local res = filepath:sub(1, -#".lua" - 1):gsub("/", "."):gsub("^.-%.", "", 1)
     return res
 end
 
----@type fun(paths: string[]): string
+---@param paths string[]
+---@return string
 function M.parse(paths)
     local buf = string_buffer.new(4096)
     for i = 1, #paths do
@@ -46,7 +51,8 @@ function M.parse(paths)
     return buf:tostring()
 end
 
----@type fun(optiont: ljbs_optiont): string[]
+---@param optiont ljbs_optiont
+---@return string[]
 function M.handleOption(optiont)
     local res = table_new(4096, 1)
     local filters = optiont.filters

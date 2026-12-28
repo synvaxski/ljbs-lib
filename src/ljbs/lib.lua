@@ -5,10 +5,12 @@ local fs = require "ljbs.fs"
 ---@field root string[]
 ---@field filters (string | function)[]
 ---@field blacklist_file table<string, boolean>
+---@field main string?
+---@field outfolder string?
 local M = {}
 M.__index = M
 
----@type fun(): ljbs_optiont
+---@return ljbs_optiont
 function M.new()
     local obj = {
         root = {},
@@ -18,13 +20,14 @@ function M.new()
     return setmetatable(obj, M)
 end
 
----@type fun(self: ljbs_optiont, path: string)
+---@param path string
 function M:addRoot(path)
     local root = self.root
     root[#root+1] = path
 end
 
----@type fun(self: ljbs_optiont, filter: string | function, is_static_file: boolean?)
+---@param filter string | function
+---@param is_static_file boolean?
 function M:addFilter(filter, is_static_file)
     local filters = self.filters
     if is_static_file then
@@ -35,12 +38,12 @@ function M:addFilter(filter, is_static_file)
     filters[#filters+1] = filter
 end
 
----@type fun(self: ljbs_optiont, main: string)
+---@param main string
 function M:setMain(main)
     self.main = main
 end
 
----@type fun(self: ljbs_optiont, mainfile: string)
+---@param mainfile string
 function M:setMainFile(mainfile)
     local file, err = io.open(mainfile)
     if not file then
@@ -58,7 +61,7 @@ function M:setMainFile(mainfile)
     self:addFilter(mainfile, true)
 end
 
----@type fun(self: ljbs_optiont, path: string)
+---@param path string
 function M:setOutputFolder(path)
     local ok, err = fs.mkdir(path)
     if not ok then
@@ -67,13 +70,13 @@ function M:setOutputFolder(path)
     self.outfolder = path
 end
 
----@type fun(self: ljbs_optiont): string
+---@return string
 function M:parse()
     local res = parser.parse(parser.handleOption(self)):gsub("[ \t]*%-%-%-%s*@[^\n]*\n?", "\n") -- Clear LuaCATS
     return res
 end
 
----@type fun(self: ljbs_optiont, filename: string)
+---@param filename string
 function M:build(filename)
     local outdir = self.outfolder or ""
     local content = self:parse()
@@ -85,7 +88,7 @@ function M:build(filename)
     file:close()
 end
 
----@type fun(self: ljbs_optiont, filename: string)
+---@param filename string
 function M:buildBC(filename)
     local outdir = self.outfolder or ""
     local bcfunc, err = loadstring(self:parse())
