@@ -8,8 +8,8 @@ end
 local b = build.new()
 
 b:addRoot("src/")
-b:setOutputFolder("out")
 b:setMain[=[
+# 1 "ljbs.lua"
 return require "ljbs.lib"
 --[[
 MIT License

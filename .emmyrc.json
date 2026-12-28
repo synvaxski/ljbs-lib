@@ -15,7 +15,7 @@
     "enableReindex": false,
     "encoding": "utf-8",
     "ignoreDir": ["out"],
-    "ignoreGlobs": [],
+    "ignoreGlobs": ["ljbs.lua"],
     "library": [],
     "moduleMap": [],
     "packages": [],

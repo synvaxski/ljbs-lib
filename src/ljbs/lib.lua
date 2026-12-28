@@ -7,8 +7,33 @@ local fs = require "ljbs.fs"
 ---@field blacklist_file table<string, boolean>
 ---@field main string?
 ---@field outfolder string?
+---@field loaders {filter: string, fn: (fun(path: string): boolean, string?)}[]
 local M = {}
 M.__index = M
+
+local pattent = [[
+package.preload["%s"] = function(...)
+# 1 "%s"
+%s
+end
+]]
+
+---@param filemod string
+---@param filepath string
+---@param content string
+---@return string
+local function createFromPattern(filemod, filepath, content)
+    content = content:gsub("^#!", "--#!")
+    return pattent:format(filemod, filepath, content)
+end
+
+---@param filepath string
+---@return string
+local function getFilemod(filepath)
+    assert(filepath:sub(-#".lua") == ".lua", "filepath when parser must normalize")
+    local res = filepath:sub(1, -#".lua" - 1):gsub("/", "."):gsub("^.-%.", "", 1)
+    return res
+end
 
 ---@return ljbs_optiont
 function M.new()
@@ -16,8 +41,20 @@ function M.new()
         root = {},
         filters = {},
         blacklist_file = {},
+        loaders = {}
     }
-    return setmetatable(obj, M)
+    obj = setmetatable(obj, M)
+    obj:addLoader("%.lua$", function(path)
+        local mod = getFilemod(path)
+        local file, err = io.open(path, "rb")
+        if not file then
+            return false, "Error when open file: " .. tostring(err)
+        end
+        local content = file:read("*a")
+        file:close()
+        return true, createFromPattern(mod, path, content)
+    end)
+    return obj
 end
 
 ---@param path string
@@ -72,14 +109,20 @@ end
 
 ---@return string
 function M:parse()
-    local res = parser.parse(parser.handleOption(self))
+    local res = parser.parse(parser.handleOption(self), self)
     return res
 end
 
 ---@param filename string
 function M:build(filename)
-    local outdir = self.outfolder or ""
+    local outdir = self.outfolder or "."
     local content = self:parse()
+    
+    local ok, err = loadstring(content)
+    if not ok then
+        error("Syntax error in bundled output:\n" .. tostring(err), 2)
+    end
+
     local file, err = io.open(outdir .. '/' .. filename, "wb")
     if not file then
         error("Error while create output file: " .. err)
@@ -90,7 +133,7 @@ end
 
 ---@param filename string
 function M:buildBC(filename)
-    local outdir = self.outfolder or ""
+    local outdir = self.outfolder or "."
     local bcfunc, err = loadstring(self:parse())
     if not bcfunc then
         error("Error while parse file: " .. err)
@@ -125,6 +168,15 @@ end
 ---@return integer? failed_index
 function M:execs(cmds, kind, stop_on_err, silent)
     return commander.execs(cmds, kind, stop_on_err, silent)
+end
+
+---@param filter string
+---@param fn function
+function M:addLoader(filter, fn)
+    self.loaders[#self.loaders + 1] = {
+        filter = filter,
+        fn = fn,
+    }
 end
 
 return M

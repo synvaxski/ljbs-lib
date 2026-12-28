@@ -2,48 +2,32 @@ local string_buffer = require "string.buffer"
 local table_new = require "table.new"
 local fs = require "ljbs.fs"
 
----@class lbjs_parser
+---@class ljbs_parser
 local M = {}
 
-local pattent = [[
-package.preload["%s"] = function(...)
-# 1 "%s"
-%s
-end
-]]
-
----@param filemod string
----@param filepath string
----@param content string
----@return string
-local function createFromPattern(filemod, filepath, content)
-    content = content:gsub("^#!", "--#!")
-    return pattent:format(filemod, filepath, content)
-end
-
----@param filepath string
----@return string
-local function getFilemod(filepath)
-    assert(filepath:sub(-#".lua") == ".lua", "filepath when parser must normalize")
-    local res = filepath:sub(1, -#".lua" - 1):gsub("/", "."):gsub("^.-%.", "", 1)
-    return res
-end
-
 ---@param paths string[]
+---@param optiont ljbs_optiont
 ---@return string
-function M.parse(paths)
+function M.parse(paths, optiont)
     local buf = string_buffer.new(4096)
+    local err = {}
     for i = 1, #paths do
         local path = paths[i]
-        local mod = getFilemod(path)
-        local file, err = io.open(path, "rb")
-        if not file then
-            error("Error when open file: " .. err)
+        for j = 1, #optiont.loaders do
+            local loader = optiont.loaders[j]
+            if path:find(loader.filter) ~= nil then
+                local status, content = loader.fn(path)
+                if not status then err[#err + 1] = content or ("Failed to load: " .. path) break end
+                if content then buf:put(content) end
+                break
+            end
         end
-        local content = file:read("*a")
-        file:close()
-
-        buf:put(createFromPattern(mod, path, content))
+    end
+    if #err > 0 then
+        for i = 1, #err do
+            print(err[i])
+        end
+        error("Parse failed")
     end
     if type(paths[0]) == "string" then
         buf:put(paths[0])
