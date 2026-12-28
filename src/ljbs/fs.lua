@@ -175,6 +175,17 @@ end
 
 M.stat = stat
 
+---Get file size (bytes) and modification time (Unix seconds).
+---Returns nil and an error message on failure.
+---@param path string
+---@return integer? size
+---@return integer|string mtime_or_err
+function M.size_mtime(path)
+  local info, err = stat(path)
+  if not info then return nil, err end
+  return info.size, info.mtime
+end
+
 ---@type fun(dir: string): string[]
 function M.listfiles(dir)
   local out = {}

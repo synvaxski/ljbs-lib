@@ -8,6 +8,7 @@ local fs = require "ljbs.fs"
 ---@field main string?
 ---@field outfolder string?
 ---@field loaders {filter: string, fn: (fun(path: string): boolean, string?)}[]
+---@field cachefolder string?
 local M = {}
 M.__index = M
 
@@ -183,6 +184,76 @@ function M:addLoader(filter, fn)
         fn = fn,
     }
     return #self.loaders
+end
+
+--- This fn using FNV-1a 64-bit
+---@param str string
+---@return string
+local function hash64(str)
+    local h = 0xcbf29ce484222325ULL
+    for i = 1, #str do
+        h = bit.bxor(h, str:byte(i)) * 0x100000001b3ULL
+    end
+    return bit.tohex(h)
+end
+
+---@param allfile string[]
+---@return string key
+function M.getBuildKey(allfile)
+    local strbuf = require "string.buffer".new(4096)
+    for i = 1, #allfile do
+        local filepath = allfile[i]
+        local file, err = io.open(filepath, "rb")
+        if not file then error("Error while hash build file: " .. err, 2) end
+        local content = file:read("*a") file:close()
+        strbuf:put(content)
+    end
+    return hash64(strbuf:get())
+end
+
+---@param path string
+function M:setCacheFolder(path)
+    local status, err = fs.mkdir(path)
+    if not status then error(err) end
+    self.cachefolder = path
+end
+
+---@param path string
+---@param key string
+---@return string?, string?
+function M:getCache(path, key)
+    if not self.cachefolder then return nil, "Cache folder not yet declared" end
+    local cachepath = self.cachefolder .. "/" .. hash64(path)
+    local file, err = io.open(cachepath, "rb")
+    if not file then return nil, err end
+    local first_line = file:read("*l")
+    local size, mtime = fs.size_mtime(path)
+    if not size then return nil, "Read stat file failed: "..mtime end
+    local cachekey = ("--LJBS-CACHE(%s):%s:%s:%s"):format(key, mtime, size, path)
+    if cachekey == first_line then
+        local content = file:read("*a") file:close()
+        return content
+    end
+    file:close()
+    return nil, "Old cache"
+end
+
+---@param path string
+---@param content string
+---@param key string
+function M:cacheFile(path, content, key)
+    if not self.cachefolder then return nil, "Cache folder not yet declared" end
+    local size, mtime = fs.size_mtime(path)
+    if not size then return nil, "Read stat file failed: "..mtime end
+
+    local file, err = io.open(self.cachefolder .. "/" .. hash64(path), "wb")
+    if not file then error("Error while cache file: "..err) end
+
+    local cachekey = ("--LJBS-CACHE(%s):%s:%s:%s"):format(key, mtime, size, path)
+    file:write(cachekey .. "\n")
+    file:write(content)
+    file:close()
+    return true
 end
 
 return M
