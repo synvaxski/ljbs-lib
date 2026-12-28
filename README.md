@@ -1,27 +1,187 @@
 # ljbs -- A simple LuaJIT Build System
-This isnt a bundler tool, this is a library for luajit build process, including:
-- Build to single luajit source file or single luajit bytecode file
-- Multi-root
-- Path filter
-*...and many things in future(if any)*
 
-# Product doneness
-- **Pure LuaJIT**
-- It can **self-hosting(builds itself)**
-- Output after build only **≈ 400 LOC**
-- **Zero dependencies**
-- List file and mkdir **through ffi using OS api(Linux, Win, Mac)**
-- It's using ffi and **line number directive in lastest luajit**, so it **can't run on vanilla lua and old luajit**
+ljbs is a library for writing LuaJIT build scripts. It is not just a bundler: you describe the build in Lua.
 
-# How to use?
-You have to create a build.lua file or similar file, it require ljbs `local build = require "ljbs"`. After, we have api:
-| Api | Description |
+- Build into a single LuaJIT source file or a single bytecode file
+- Multiple source roots
+- Path filters
+- Custom loaders for other file types
+- Tasks with dependencies
+- Shell command helpers
+- Per-file cache helpers
+
+*...and more in the future (if any).*
+
+## Highlights
+
+- **Pure LuaJIT**, **zero dependencies**
+- **Self-hosting**: ljbs builds itself
+- Small: the built `ljbs.lua` is a single file of about 800 lines
+- Lists files and creates directories through FFI and the OS API (Linux, Windows, macOS)
+
+## Requirements
+
+A **recent LuaJIT 2.1**. ljbs uses FFI, `string.buffer` and newer syntax (`continue`, `x -> do ... end`), so it **does not run on vanilla Lua or older LuaJIT**.
+
+## Building ljbs
+
+`build.lua` itself does `require "ljbs"`, so the first build has to load ljbs from the sources (bash):
+
+```sh
+LUA_PATH="src/?.lua;;" luajit -e 'package.loaded.ljbs = require "ljbs.lib"' build.lua
+```
+
+This creates `ljbs.lua`. After that:
+
+```sh
+luajit build.lua           # build ljbs.lua
+luajit build.lua buildbc   # build ljbs.ljbc (bytecode)
+```
+
+## Quick start
+
+Copy `ljbs.lua` next to your project:
+
+```
+project/
+├── ljbs.lua
+├── build.lua
+└── src/
+    └── app/
+        └── util.lua
+```
+
+```lua
+-- build.lua
+local build = require "ljbs"
+local b = build.new()
+
+b:addRoot("src/")
+b:addFilter("!/test/")               -- skip test folders
+b:setMain('require "app.util"')      -- entry code, appended to the output
+b:setOutputFolder("out")
+
+b:build("app.lua")                   -- out/app.lua
+b:buildBC("app.ljbc")                -- out/app.ljbc
+```
+
+```sh
+luajit build.lua
+luajit out/app.lua
+```
+
+## How bundling works
+
+Each `.lua` file found under the roots is wrapped in `package.preload[name]`, and the main content is appended at the end. Line number directives keep error messages pointing at the original files.
+
+The module name is the file path **without its first directory and the `.lua` extension**, with `/` replaced by `.`:
+
+| File | Module name |
 | --- | --- |
-| `.new()` | Look name and guess |
-| `:addRoot(path: string)` | Add new root path |
-| `:addFilter(filter: string or function)` |  Add new filter for apply to the all path, if it's string, using string.find if not exist that's path will get out, if it's function, fn will handle it, if return truthy the item will be return val, if falsy the path will get out |
-| `:setMain(content: string)`/`:setMainFile(path: string)` | Add main content, that content will paste to end of the output file |
-| `:setOutputFolder(path: string)` | The folder for export built file |
-| `:parse()` | parse and return bundled source |
-| `:build(filename: string)` | Parse and export to file |
-| `:buildBC(filename: string)` | Parse and build bytecode then export to file |
+| `src/app/util.lua` | `app.util` |
+| `src/app/init.lua` | `app.init` (not `app`) |
+
+Use a named folder such as `src/` as the root. A root of `.` produces unexpected module names.
+
+## API
+
+### Setup
+
+| API | Description |
+| --- | --- |
+| `build.new()` | Create a new builder |
+| `b:addRoot(path)` | Add a source root, scanned recursively |
+| `b:addFilter(filter, is_static_file?)` | Add a path filter, see [Filters](#filters) |
+| `b:addLoader(pattern, fn)` | Add a loader for paths matching a Lua pattern, see [Loaders](#loaders) |
+| `b:setMain(content)` | Set the code appended to the end of the output |
+| `b:setMainFile(path)` | Same, read from a file. That file is not bundled as a module if `path` is spelled as the scanner lists it (e.g. `src/main.lua`) |
+| `b:setOutputFolder(path)` | Set the output folder (created if missing, default `.`) |
+
+### Build
+
+| API | Description |
+| --- | --- |
+| `b:parse()` | Return the bundled source as a string |
+| `b:build(filename)` | Bundle, check the syntax and write the source file |
+| `b:buildBC(filename)` | Bundle, compile and write the bytecode file |
+
+### Filters
+
+Filters apply to every file path, such as `src/app/util.lua`.
+
+| Filter | Effect |
+| --- | --- |
+| `"pattern"` | Include filter: if any exist, a path must match at least one of them |
+| `"!pattern"` | Exclude filter: matching paths are dropped |
+| `function(path)` | Return `nil` to leave the path as is, `false` to drop it, or a string to replace it |
+| `"exact/path.lua", true` | Drop exactly this path (no pattern matching) |
+
+String filters are [Lua patterns](https://www.lua.org/manual/5.1/manual.html#5.4.1), so write `%.` for a literal dot.
+
+### Loaders
+
+Only `.lua` files are loaded by default; other files are ignored. A loader receives the path and returns `true, content`, or `false, error_message`. The content is copied into the output as is.
+
+```lua
+b:addLoader("%.txt$", function(path)
+    local file, err = io.open(path, "rb")
+    if not file then return false, err end
+    local text = file:read("*a")
+    file:close()
+    return true, ("package.preload[%q] = function() return %q end\n"):format(path, text)
+end)
+```
+
+The first matching loader wins. The built-in `.lua` loader is registered first, so it cannot be overridden with `addLoader`.
+
+### Tasks
+
+| API | Description |
+| --- | --- |
+| `b:addTask(name, deps?, fn)` | Register a task. `fn` receives the builder. Returns `nil, error` if the name is taken |
+| `b:runTask(name)` | Run a task after its dependencies, each at most once. Errors on unknown tasks and circular dependencies |
+| `build.isRunStandalone(...)` | `true` when the script is run directly rather than `require`d |
+
+A task that returns `false, error` stops the tasks that depend on it.
+
+```lua
+local build = require "ljbs"
+
+if build.isRunStandalone(...) then
+    local b = build.new()
+
+    b:addTask("build", function(b)
+        b:addRoot("src/")
+        b:build("app.lua")
+    end)
+    b:addTask("test", { "build" }, function(b)
+        local _, code = b:exec("luajit app.lua")
+        if code ~= 0 then return false, "test failed" end
+    end)
+
+    local ok, err = b:runTask(... or "build")
+    if ok == false then error(err) end
+end
+```
+
+### Shell commands
+
+| API | Description |
+| --- | --- |
+| `b:exec(cmd, kind?, silent?)` | Run a command. Returns the output (stdout and stderr) and the exit code. `kind` is `"string"` (default) or `"table"` (lines) |
+| `b:execs(cmds, kind?, stop_on_err?, silent?)` | Run a list of commands, or one per line of a string. Returns a list of `{ content, code }`; with `stop_on_err`, a failure returns `nil, result, index` |
+
+### Cache
+
+These are helpers for your own loaders. `build` and `buildBC` do not cache anything by themselves.
+
+| API | Description |
+| --- | --- |
+| `b:setCacheFolder(path)` | Set the cache folder (created if missing) |
+| `build.getBuildKey(files)` | Hash the contents of a list of files, e.g. your build scripts |
+| `b:cacheFile(path, content, key)` | Cache `content` for a source file |
+| `b:getCache(path, key)` | Return the cached content, or `nil, reason` if the key, size or modification time changed |
+
+## License
+
+MIT, see [LICENSE.txt](LICENSE.txt).
