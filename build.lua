@@ -31,20 +31,20 @@ SOFTWARE.
     ]=]
 end
 
-package.path = "./src/?.lua;" .. package.path
 ---@type ljbs_optiont
 local build = require "ljbs"
+if build.isRunStandalone(...) then
+    local b = build.new()
 
-local b = build.new()
+    b:addTask("build", b -> do
+        common_build(b)
+        b:build("ljbs.lua")
+    end)
+    b:addTask("buildbc", b -> do
+        common_build(b)
+        b:buildBC("ljbs.ljbc")
+    end)
 
-b:addTask("build", b -> do
-    common_build(b)
-    b:build("ljbs.lua")
-end)
-b:addTask("buildbc", b -> do
-    common_build(b)
-    b:buildBC("ljbs.ljbc")
-end)
-
-local status, err = b:runTask(... or "build")
-if status == false then error(err) end
+    local status, err = b:runTask(... or "build")
+    if status == false then error(err) end
+end

@@ -316,4 +316,12 @@ function M:runTask(name)
     return runner.fn(self)
 end
 
+function M.isRunStandalone(...)
+    local a1, a2 = ...
+    return arg ~= nil and
+        select("#", ...) == #arg
+        and a1 == arg[1]
+        and a2 == arg[2]
+end
+
 return M
