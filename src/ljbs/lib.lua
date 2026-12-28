@@ -72,7 +72,7 @@ end
 
 ---@return string
 function M:parse()
-    local res = parser.parse(parser.handleOption(self)):gsub("[ \t]*%-%-%-%s*@[^\n]*\n?", "\n") -- Clear LuaCATS
+    local res = parser.parse(parser.handleOption(self))
     return res
 end
 
