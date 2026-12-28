@@ -90,7 +90,7 @@ function M:addFilter(filter, is_static_file)
         return
     end
     filters[#filters+1] = filter
-    return #filter
+    return #filters
 end
 
 ---@param main string
