@@ -83,6 +83,8 @@ The module name is the file path **without its first directory and the `.lua` ex
 
 `init.lua` gets no special handling, just like a relative path in the default `package.path` on POSIX systems, where `./?/init.lua` is not searched.
 
+If several files map to the same module name, the one from the root added last wins, so a later root can override an earlier one. The others are still included in the output.
+
 > **Warning:** do **not** use `../` in a root path. It produces wrong module names.
 
 Write roots as plain relative paths such as `src/`. With `./src/`, the module above becomes `src.app.util` instead of `app.util`.
