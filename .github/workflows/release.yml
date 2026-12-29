@@ -1,0 +1,37 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  # Run the full OS matrix first, a failing test blocks the release
+  test:
+    uses: ./.github/workflows/test.yml
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Clone repo
+        uses: actions/checkout@v7
+
+      - name: Setup luajit
+        uses: leafo/gh-actions-lua@v13
+        with:
+          luaVersion: "luajit-2.1"
+
+      - name: Build
+        run: |
+          LUA_PATH="src/?.lua;;" luajit -e 'package.loaded.ljbs = require "ljbs.lib"' build.lua
+          luajit build.lua
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" ljbs.lua \
+            --verify-tag \
+            --generate-notes \
+            --notes "Built with $(luajit -v)"
