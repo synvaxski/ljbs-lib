@@ -85,6 +85,8 @@ The module name is the file path **without its first directory and the `.lua` ex
 
 If several files map to the same module name, the one from the root added last wins, so a later root can override an earlier one. The others are still included in the output.
 
+Symlinked directories are not followed. Add the target folder as another root instead.
+
 > **Warning:** do **not** use `../` in a root path. It produces wrong module names.
 
 Write roots as plain relative paths such as `src/`. With `./src/`, the module above becomes `src.app.util` instead of `app.util`.
@@ -145,10 +147,10 @@ The first matching loader wins. The built-in `.lua` loader is registered first, 
 | API | Description |
 | --- | --- |
 | `b:addTask(name, deps?, fn)` | Register a task. `fn` receives the builder. Returns `nil, error` if the name is taken |
-| `b:runTask(name)` | Run a task after its dependencies, each at most once. Errors on unknown tasks and circular dependencies |
+| `b:runTask(name)` | Run a task after its dependencies, each at most once. Errors on unknown tasks, circular dependencies and a task running itself |
 | `build.isRunStandalone(...)` | `true` when the script is run directly rather than `require`d |
 
-A task that returns `false, error` stops the tasks that depend on it.
+A task that returns `false, error` is marked as failed, and so is every task that depends on it. Running a failed task again returns the same `false, error` without calling `fn`. To retry, use a new builder or run the script again.
 
 ```lua
 local build = require "ljbs"

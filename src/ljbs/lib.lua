@@ -5,6 +5,7 @@ local fs = require "ljbs.fs"
 local TaskStatus = {
     VISITING = 1,
     DONE = 2,
+    FAILED = 3,
 }
 
 ---@class ljbs_optiont
@@ -18,6 +19,7 @@ local TaskStatus = {
 ---@field tasks (table<string, {deps: (string[])?, fn: (fun(b: ljbs_optiont): boolean?, string?)}>)
 ---@field task_status table<string, ljbs_TaskStatus>
 ---@field task_call_stack string[]
+---@field task_error table<string, string>
 local M = {}
 M.__index = M
 
@@ -56,6 +58,7 @@ function M.new()
         tasks = {},
         task_status = {},
         task_call_stack = {},
+        task_error = {},
     }
     obj = setmetatable(obj, M)
     obj:addLoader("%.lua$", function(path)
@@ -293,8 +296,11 @@ end
 ---@param name string?
 ---@return boolean?, string?
 function M:runTask(name)
-    name = name
     if self.task_status[name] == TaskStatus.DONE then return end
+    if self.task_status[name] == TaskStatus.FAILED then return false, self.task_error[name] end
+    if self.task_status[name] == TaskStatus.VISITING then
+        error(("Circular dependency: task '%s' is already running"):format(name), 2)
+    end
 
     ---@type {deps: (string[])?, fn: (fun(b: ljbs_optiont): boolean?, string?)}
     local runner = self.tasks[name]
@@ -310,11 +316,22 @@ function M:runTask(name)
             error("Circular dependency: " .. table.concat(self.task_call_stack, " -> ") .. " -> " .. task_deps)
         end
         local status, err = self:runTask(task_deps)
-        if status == false then return status, err end
+        if status == false then
+            self.task_status[name] = TaskStatus.FAILED
+            self.task_error[name] = err
+            self.task_call_stack[#self.task_call_stack] = nil
+            return status, err
+        end
     end
-    self.task_status[name] = TaskStatus.DONE
+    local status, err = runner.fn(self)
+    if status == false then
+        self.task_status[name] = TaskStatus.FAILED
+        self.task_error[name] = err
+    else
+        self.task_status[name] = TaskStatus.DONE
+    end
     self.task_call_stack[#self.task_call_stack] = nil
-    return runner.fn(self)
+    return status, err
 end
 
 function M.isRunStandalone(...)
