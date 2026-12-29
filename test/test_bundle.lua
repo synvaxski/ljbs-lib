@@ -22,6 +22,31 @@ H.test("module names drop the first directory", function()
     H.eq(H.modules(builder():parse()), "app.init,app.util")
 end)
 
+H.test("the root added last wins on duplicate module names", function()
+    -- Two top-level folders, so that both files map to the module "util".
+    local fs = require "ljbs.fs"
+    local other = H.tmp .. "_override"
+    H.write("util.lua", "return 'base'")
+    assert(fs.mkdir(other))
+    H.track(other)
+    local file = assert(io.open(H.track(other .. "/util.lua"), "wb"))
+    file:write("return 'override'")
+    file:close()
+
+    local function resolve(first, second)
+        local b = ljbs.new()
+        b:addRoot(first)
+        b:addRoot(second)
+        b:setMain('return require "util"')
+        local result = assert(loadstring(b:parse()))()
+        package.preload["util"], package.loaded["util"] = nil, nil
+        return result
+    end
+
+    H.eq(resolve(H.tmp .. "/", other .. "/"), "override")
+    H.eq(resolve(other .. "/", H.tmp .. "/"), "base")
+end)
+
 H.test("non-lua files are ignored", function()
     H.write("app/util.lua", "return 1")
     H.write("app/notes.txt", "hello")
