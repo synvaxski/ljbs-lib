@@ -46,6 +46,7 @@ function M.handleOption(optiont)
 
     for i = 1, #optiont.root do
         local list = fs.listfiles(optiont.root[i])
+        table.sort(list)
         for j = 1, #list do
             local item = list[j]
             local keep = true
