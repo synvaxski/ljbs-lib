@@ -45,7 +45,13 @@ function M.handleOption(optiont)
     local index = 1
 
     for i = 1, #optiont.root do
-        local list = fs.listfiles(optiont.root[i])
+        local root = optiont.root[i]
+        local info = fs.stat(fs.normalize(root))
+        if not info or not info.dir then
+            error(("Root is not a directory: '%s'"):format(root), 0)
+        end
+
+        local list = fs.listfiles(root)
         table.sort(list)
         for j = 1, #list do
             local item = list[j]
