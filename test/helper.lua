@@ -69,10 +69,19 @@ function H.modules(source)
     return table.concat(names, ",")
 end
 
----Remove tracked paths, newest first. Removing folders this way only works on POSIX.
+local ffi = require "ffi"
+if ffi.os == "Windows" then
+    ffi.cdef "int RemoveDirectoryA(const char *path);"
+end
+
+---Remove tracked paths, newest first.
 function H.cleanup()
     for i = #created, 1, -1 do
-        os.remove(created[i])
+        local path = created[i]
+        -- os.remove cannot delete directories on Windows.
+        if not os.remove(path) and ffi.os == "Windows" then
+            ffi.C.RemoveDirectoryA(path)
+        end
         created[i] = nil
     end
 end
