@@ -192,7 +192,7 @@ function M:execs(cmds, kind, stop_on_err, silent)
 end
 
 ---@param filter string
----@param fn function
+---@param fn fun(path: string): boolean, string?
 ---@return integer
 function M:addLoader(filter, fn)
     self.loaders[#self.loaders + 1] = {
