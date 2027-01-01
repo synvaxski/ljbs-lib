@@ -342,4 +342,30 @@ function M.isRunStandalone(...)
         and a2 == arg[2]
 end
 
+local BOOLEAN_MAP = { ["true"] = true, ["false"] = false }
+
+---@overload fun(arg: string[]): table<string, any>
+---@overload fun(...: string): table<string, any>
+function M.getOption(...)
+    local first = ...
+    ---@type string[]
+    local t = type(first) == "table" ? first : {...}
+    local res = {}
+    for i = 1, #t do
+        local option = t[i]
+        if option:sub(1, 2) == "-D" then
+            local pos = option:find("=", 1, true)
+            if pos then
+                local key = option:sub(3, pos - 1)
+                local rawvalue = option:sub(pos + 1)
+                local value = tonumber(rawvalue) or BOOLEAN_MAP[rawvalue] ?? rawvalue
+                res[key] = value
+            else
+                res[option:sub(3)] = true
+            end
+        end
+    end
+    return res
+end
+
 return M

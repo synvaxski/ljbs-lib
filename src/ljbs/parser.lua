@@ -13,7 +13,7 @@ function M.parse(paths, optiont)
     local err = {}
     for i = 1, #paths do
         local path = paths[i]
-        for j = 1, #optiont.loaders do
+        for j = #optiont.loaders, 1, -1 do
             local loader = optiont.loaders[j]
             if path:find(loader.filter) ~= nil then
                 local status, content = loader.fn(path)
