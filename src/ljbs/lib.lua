@@ -384,4 +384,42 @@ function M:addModule(path, mod)
     self:addContent(createFromPattern(mod, path, content))
 end
 
+---@param mainexec string
+---@param mod string?
+function M.getFullPath(mainexec, mod)
+    mainexec = mainexec:gsub("\\", "/"):match("^(.*/)") or "./"
+    mod = mod and mod:gsub("%.", "/") or ""
+    return mainexec .. mod
+end
+
+M.packageloader = [[
+
+table.insert(package.loaders, 2, function(module_name)
+    if type(package.path) ~= "string" then
+        error("'package.path' must be a string")
+    end
+    if type(package.preload) ~= "table" then
+        error("'package.preload' must be a table")
+    end
+
+    local errors = {}
+    for template in package.path:gmatch("[^;]+") do
+        local norm = template:gsub("\\", "/")
+
+        if norm:sub(1, 2) == "./" and norm:sub(-#".lua") == ".lua" then
+            local key = norm:sub(3, -#".lua" - 1)
+                            :gsub("%?", module_name)
+                            :gsub("[/\\]", ".")
+            local chunk = package.preload[key]
+            if chunk ~= nil then
+                return chunk, ":preload:" .. key
+            end
+            table.insert(errors, ("\n\tno field package.preload['%s']"):format(key))
+        end
+    end
+    return table.concat(errors)
+end)
+
+]]
+
 return M
