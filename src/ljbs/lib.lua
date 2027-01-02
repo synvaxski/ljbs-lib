@@ -20,10 +20,11 @@ local TaskStatus = {
 ---@field task_status table<string, ljbs_TaskStatus>
 ---@field task_call_stack string[]
 ---@field task_error table<string, string>
+---@field othercontent string[]
 local M = {}
 M.__index = M
 
-local pattent = [[
+M.pattent = [[
 package.preload["%s"] = function(...)
 # 1 "%s"
 %s
@@ -36,7 +37,7 @@ end
 ---@return string
 local function createFromPattern(filemod, filepath, content)
     content = content:gsub("^#!", "--#!")
-    return pattent:format(filemod, filepath, content)
+    return M.pattent:format(filemod, filepath, content)
 end
 
 ---@param filepath string
@@ -59,6 +60,7 @@ function M.new()
         task_status = {},
         task_call_stack = {},
         task_error = {},
+        othercontent = {},
     }
     obj = setmetatable(obj, M)
     obj:addLoader("%.lua$", function(path)
@@ -71,6 +73,7 @@ function M.new()
         file:close()
         return true, createFromPattern(mod, path, content)
     end)
+    obj:addContent("_G.__BUNDLED = true")
     return obj
 end
 
@@ -365,6 +368,35 @@ function M.getOption(...)
             end
         end
     end
+    return res
+end
+
+---@param content string
+function M:addContent(content)
+    self.othercontent[#self.othercontent + 1] = content
+end
+
+---@param path string
+function M:addModule(path)
+    local f, err = io.open(path, "rb")
+    if not f then error("Error while add module " .. err) end
+    local content = f:read("*a") f:close()
+    self:addContent(content)
+end
+
+---@param path string
+---@param arg string[]
+---@return string
+---@return_overload nil, string
+function M:addBuildLib(path, arg)
+    local chunk, err = loadfile(path)
+    if not chunk then return nil, err end
+    local Env = setmetatable({
+        arg = arg,
+    }, _G)
+    setfenv(chunk, Env)
+    local ok, res = pcall(chunk)
+    if not ok then return nil, res end
     return res
 end
 

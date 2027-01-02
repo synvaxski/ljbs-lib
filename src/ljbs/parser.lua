@@ -23,6 +23,11 @@ function M.parse(paths, optiont)
             end
         end
     end
+    for i = 1, #optiont.othercontent do
+        local content = optiont.othercontent[i]
+        buf:put(content)
+        buf:put("\n")
+    end
     if #err > 0 then
         for i = 1, #err do
             print(err[i])
