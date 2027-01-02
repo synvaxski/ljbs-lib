@@ -6,6 +6,8 @@ ljbs is a library for writing LuaJIT build scripts. It is not just a bundler: yo
 - Multiple source roots
 - Path filters
 - Custom loaders for other file types
+- Extra modules and raw content
+- `-D` command line options
 - Tasks with dependencies
 - Shell command helpers
 - Per-file cache helpers
@@ -16,7 +18,7 @@ ljbs is a library for writing LuaJIT build scripts. It is not just a bundler: yo
 
 - **Pure LuaJIT**, **zero dependencies**
 - **Self-hosting**: ljbs builds itself
-- Small: the built `ljbs.lua` is a single file of about 800 lines
+- Small: the built `ljbs.lua` is a single file of about 900 lines
 - Lists files and creates directories through FFI and the OS API (Linux, Windows, macOS)
 
 ## Requirements
@@ -104,6 +106,8 @@ Write roots as plain relative paths such as `src/`. With `./src/`, the module ab
 | `b:setMain(content)` | Set the code appended to the end of the output |
 | `b:setMainFile(path)` | Same, read from a file. That file is not bundled as a module if `path` is spelled as the scanner lists it (e.g. `src/main.lua`) |
 | `b:setOutputFolder(path)` | Set the output folder (created if missing, default `.`) |
+| `b:addModule(path, name)` | Bundle one file as module `name`, see [Extra modules and content](#extra-modules-and-content) |
+| `b:addContent(code)` | Add raw Lua code to the output |
 
 ### Build
 
@@ -141,6 +145,74 @@ end)
 ```
 
 The first matching loader wins. The built-in `.lua` loader is registered first, so it cannot be overridden with `addLoader`.
+
+### Extra modules and content
+
+`b:addModule(path, name)` bundles a single file under a module name you choose. The file does not need to be inside a root. The file is read immediately, and a missing file raises an error. Filters do not apply to it.
+
+```lua
+b:addModule("vendor/json.lua", "json")  -- require "json"
+```
+
+`b:addContent(code)` adds Lua code as is, without wrapping it in a module.
+
+The output is ordered as follows:
+
+1. Files found under the roots
+2. `addModule` and `addContent` entries, in call order
+3. The main content
+
+So `addModule` overrides a scanned module with the same name.
+
+### Package loader
+
+A bundled program that relies on relative `package.path` entries such as `./lib/?.lua` would not find its modules, because they now live in `package.preload`. `build.packageloader` is a Lua snippet that fixes this. Add it to the output:
+
+```lua
+b:addContent(build.packageloader)
+```
+
+At run time it inserts a searcher into `package.loaders`, right after the preload searcher. For every `package.path` entry that starts with `./` (or `.\`) and ends with `.lua`, it builds a `package.preload` key:
+
+| `package.path` entry | `require "x"` looks up |
+| --- | --- |
+| `./?.lua` | `x` |
+| `./lib/?.lua` | `lib.x` |
+| `./?/init.lua` | `x.init` |
+
+Other entries are ignored. The snippet only runs when the main content starts, so `require` calls that need it must come from the main content or later.
+
+### Command line options
+
+`build.getOption(...)` reads `-D` arguments into a table. It accepts the arguments themselves or a table such as `arg`. Other arguments are ignored.
+
+| Argument | Result |
+| --- | --- |
+| `-Ddebug` | `debug = true` |
+| `-Ddebug=false` | `debug = false` |
+| `-Dlevel=2` | `level = 2` (number) |
+| `-Dname=app` | `name = "app"` |
+| `-Dexpr=a=b` | `expr = "a=b"` |
+
+Anything `tonumber` accepts becomes a number, so `-Dversion=1.10` gives `1.1`.
+
+```lua
+local opt = build.getOption(...)
+if opt.debug then b:addContent("DEBUG = true") end
+```
+
+If your script also takes a task name from `...`, make sure a `-D` argument is not passed to `runTask` as the name.
+
+### Paths
+
+`build.getFullPath(script, name?)` returns the folder of `script` (usually `arg[0]`), with `/` separators. It returns `./` if `script` has no folder. If `name` is given, its dots become `/` and it is appended. The result is absolute only if `script` is absolute.
+
+```lua
+local here = build.getFullPath(arg[0])  -- "tools/" for "tools/build.lua"
+b:addModule(here .. "vendor/json.lua", "json")
+```
+
+> **Warning:** be careful when passing the result to `addRoot`. Module names only drop the **first** directory of a path, so a deeper root such as `tools/src/` produces names like `src.app.util`.
 
 ### Tasks
 
