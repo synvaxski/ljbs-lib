@@ -73,7 +73,6 @@ function M.new()
         file:close()
         return true, createFromPattern(mod, path, content)
     end)
-    obj:addContent("_G.__BUNDLED = true")
     return obj
 end
 
