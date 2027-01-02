@@ -384,20 +384,4 @@ function M:addModule(path, mod)
     self:addContent(createFromPattern(mod, path, content))
 end
 
----@param path string
----@param arg string[]
----@return string
----@return_overload nil, string
-function M:addBuildLib(path, arg)
-    local chunk, err = loadfile(path)
-    if not chunk then return nil, err end
-    local Env = setmetatable({
-        arg = arg,
-    }, _G)
-    setfenv(chunk, Env)
-    local ok, res = pcall(chunk)
-    if not ok then return nil, res end
-    return res
-end
-
 return M
