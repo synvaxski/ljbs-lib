@@ -377,12 +377,12 @@ function M:addContent(content)
 end
 
 ---@param path string
-function M:addModule(path)
+function M:addModule(path, mod)
     local f, err = io.open(path, "rb")
     if not f then error("Error while add module " .. err) end
     local content = f:read("*a") f:close()
     if path:sub(1, 2) == "./" then path = path:sub(3) end
-    self:addContent(createFromPattern(path:gsub("%.", "/"), path, content))
+    self:addContent(createFromPattern(mod, path, content))
 end
 
 ---@param path string
